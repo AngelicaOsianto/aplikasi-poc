@@ -37,6 +37,14 @@
                 </div>
             </form>
 
+            <div class="d-flex justify-content-between mb-3">
+                <h5 class="card-title mb-0">Daftar Mahasiswa</h5>
+                <a href="{{ route('mahasiswa.create') }}" class="btn btn-success btn-sm">➕ Tambah Baru</a>
+            </div>
+
+            <!-- Form Search & Filter -->
+            <form method="GET" class="row g-3 mb-4"></form>
+
             <!-- Tabel Data -->
             <div class="table-responsive">
                 <table class="table table-hover align-middle">
@@ -48,6 +56,7 @@
                             <th>Unit / Fakultas</th>
                             <th>Status</th>
                             <th>Terakhir Login</th>
+                            <th class="text-end">Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -69,10 +78,16 @@
                                     <span class="text-muted">Belum pernah</span>
                                 @endif
                             </td>
+                            <td class="text-end">
+                                <a href="{{ route('mahasiswa.edit', $mhs) }}" class="btn btn-sm btn-warning">✏️ Edit</a>
+                                <form action="{{ route('mahasiswa.destroy', $mhs) }}" method="POST" class="d-inline" onsubmit="return confirm('Yakin ingin menghapus data ini?');">
+                                    @csrf @method('DELETE')
+                                    <button type="submit" class="btn btn-sm btn-danger">Hapus</button>
+                                </form>
                         </tr>
                         @empty
                         <tr>
-                            <td colspan="6" class="text-center py-4 text-muted">Tidak ada data yang sesuai</td>
+                            <td colspan="7" class="text-center py-4 text-muted">Tidak ada data yang sesuai</td>
                         </tr>
                         @endforelse
                     </tbody>

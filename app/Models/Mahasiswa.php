@@ -11,6 +11,7 @@ class Mahasiswa extends Model
     
     protected $fillable = [
         'email', 'nama', 'nama_depan', 'nama_belakang',
-        'status', 'org_unit', 'last_login', 'created_at_google'
+        'status', 'org_unit', 'last_login', 'created_at_google',
+        'needs_sync', 'sync_status', 'sync_error', 'last_synced_at'
     ];
 }
