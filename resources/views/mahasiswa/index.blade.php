@@ -39,7 +39,7 @@
 
             <div class="d-flex justify-content-between mb-3">
                 <h5 class="card-title mb-0">Daftar Mahasiswa</h5>
-                <a href="{{ route('mahasiswa.create') }}" class="btn btn-success btn-sm">➕ Tambah Baru</a>
+                <a href="{{ route('mahasiswa.create') }}" class="btn btn-success btn-sm">Tambah Baru</a>
             </div>
 
             <!-- Form Search & Filter -->
@@ -79,7 +79,7 @@
                                 @endif
                             </td>
                             <td class="text-end">
-                                <a href="{{ route('mahasiswa.edit', $mhs) }}" class="btn btn-sm btn-warning">✏️ Edit</a>
+                                <a href="{{ route('mahasiswa.edit', $mhs) }}" class="btn btn-sm btn-warning">Edit</a>
                                 <form action="{{ route('mahasiswa.destroy', $mhs) }}" method="POST" class="d-inline" onsubmit="return confirm('Yakin ingin menghapus data ini?');">
                                     @csrf @method('DELETE')
                                     <button type="submit" class="btn btn-sm btn-danger">Hapus</button>

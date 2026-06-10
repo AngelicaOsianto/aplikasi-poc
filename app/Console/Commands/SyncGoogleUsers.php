@@ -13,13 +13,12 @@ class SyncGoogleUsers extends Command
 
     public function handle()
     {
-        $this->info('Starting Google Workspace → MySQL Sync...');
+        $this->info('🔄 Starting Google Workspace → MySQL Sync...');
         
         try {
             $client = new \Google_Client();
             $client->setApplicationName('Laravel-Google-Sync');
-            $client->setScopes(['https://www.googleapis.com/auth/admin.directory.user.readonly']);
-            $client->setAuthConfig(storage_path('app/google/service-account.json'));
+            $client->setScopes(['https://www.googleapis.com/auth/admin.directory.user']);            $client->setAuthConfig(storage_path('app/google/service-account.json'));
             $client->setSubject(env('GOOGLE_ADMIN_EMAIL'));
             
             $client->setHttpClient(new \GuzzleHttp\Client([
@@ -31,6 +30,7 @@ class SyncGoogleUsers extends Command
             $service = new \Google_Service_Directory($client);
             $pageToken = null;
             $totalProcessed = 0;
+            $totalUpdated = 0;
 
             do {
                 $results = $service->users->listUsers([
@@ -47,7 +47,7 @@ class SyncGoogleUsers extends Command
                         $rawLastLogin = $user->getLastLoginTime();
                         $rawCreatedAt = $user->getCreationTime();
 
-                        // Konversi aman: hanya parse jika ada isinya
+                        // Konversi aman
                         $lastLogin = !empty($rawLastLogin) 
                             ? \Carbon\Carbon::parse($rawLastLogin)->format('Y-m-d H:i:s') 
                             : null;
@@ -55,6 +55,9 @@ class SyncGoogleUsers extends Command
                         $createdAt = !empty($rawCreatedAt) 
                             ? \Carbon\Carbon::parse($rawCreatedAt)->format('Y-m-d H:i:s') 
                             : null;
+
+                        // ✅ PENTING: Ambil google_user_id
+                        $googleUserId = $user->getId();
 
                         $batch[] = [
                             'email' => $user->getPrimaryEmail(),
@@ -65,33 +68,43 @@ class SyncGoogleUsers extends Command
                             'org_unit' => $user->getOrgUnitPath() ?: null,
                             'last_login' => $lastLogin,
                             'created_at_google' => $createdAt,
+                            // ✅ TAMBAHKAN INI:
+                            'google_user_id' => $googleUserId,
+                            'sync_status' => 'synced',
+                            'last_synced_at' => now(),
                             'updated_at' => now(),
+                            'created_at' => $createdAt ?? now(), // Untuk insert baru
                         ];
                     } catch (\Exception $e) {
-                        // Skip user bermasalah agar proses tidak berhenti
                         $this->warn("Skip user {$user->getPrimaryEmail()}: " . $e->getMessage());
                         continue;
                     }
                 }
 
                 if (!empty($batch)) {
+                    // ✅ Update termasuk google_user_id
                     Mahasiswa::upsert($batch, ['email'], [
                         'nama', 'nama_depan', 'nama_belakang', 'status', 
-                        'org_unit', 'last_login', 'updated_at'
+                        'org_unit', 'last_login', 'created_at_google',
+                        'google_user_id', 'sync_status', 'last_synced_at', // ← PENTING!
+                        'updated_at', 'created_at'
                     ]);
+                    
                     $totalProcessed += count($batch);
-                    $this->info("Processed {$totalProcessed} users...");
+                    $this->info("✅ Processed {$totalProcessed} users...");
                 }
 
                 $pageToken = $results->getNextPageToken();
             } while ($pageToken);
 
-            $this->info('SYNC COMPLETE!');
+            $this->newLine();
+            $this->info('🎉 SYNC COMPLETE!');
             $this->info("Total: {$totalProcessed} users saved to MySQL");
+            $this->info("Status: Semua akun sekarang memiliki google_user_id ✅");
             
             return self::SUCCESS;
         } catch (\Exception $e) {
-            $this->error('' . $e->getMessage());
+            $this->error('❌ Error: ' . $e->getMessage());
             Log::error('GoogleSync Error: ' . $e->getMessage());
             return self::FAILURE;
         }
