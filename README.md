@@ -1,58 +1,95 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Aplikasi PoC Pengelolaan Akun Mahasiswa
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Aplikasi Laravel ini mengelola data mahasiswa lokal dan akun Google Workspace. Database produksi harus dikonfigurasi melalui `.env`; jangan mengasumsikan database dari `.env.example` sama dengan database aktif.
 
-## About Laravel
+## Alur sistem
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+1. Admin membuat atau memperbarui data mahasiswa dari halaman web.
+2. Saat pembuatan mahasiswa, aplikasi membuat akun Google Workspace lalu menyimpan data dan Google User ID ke tabel `mahasiswas`.
+3. Command `google:sync-users` membaca daftar pengguna Google Workspace dan melakukan upsert ke database lokal. **Command ini mengubah database lokal**; jangan jalankan untuk pemeriksaan read-only.
+4. Saat admin menghapus mahasiswa melalui web, record lokal di-soft-delete dan job menjadwalkan suspend akun Google.
+5. Record penghapusan menunggu 20 hari. Reminder email dijadwalkan pada hari ke-17.
+6. Cleanup terjadwal saat ini hanya menjalankan dry-run. Penghapusan permanen Google tidak aktif secara default.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Persyaratan
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- PHP 8.3 atau lebih baru
+- Composer
+- Database yang sesuai dengan konfigurasi lingkungan
+- Untuk operasi Google Workspace: service account Google Admin SDK dengan domain-wide delegation, file kredensial lokal, dan email administrator yang didelegasikan
 
-## Learning Laravel
+## Setup lokal
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+1. Install dependency dengan `composer install`.
+2. Salin `.env.example` ke `.env`, lalu isi konfigurasi database dan aplikasi.
+3. Simpan service account JSON secara lokal di `storage/app/google/service-account.json`. Jangan commit file tersebut.
+4. Atur `GOOGLE_ADMIN_EMAIL` ke akun admin Workspace yang didelegasikan. Atur domain bila berbeda dari nilai default di `.env.example`.
+5. Jalankan migrasi **hanya pada database lokal/test yang dipastikan benar**. Jangan menjalankannya terhadap data-PoC/produksi tanpa backup dan persetujuan.
+6. Jalankan aplikasi dengan `php artisan serve`.
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+## Konfigurasi Google Workspace
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+Variabel yang digunakan:
 
-## Agentic Development
+| Variabel | Kegunaan |
+|---|---|
+| `GOOGLE_ADMIN_EMAIL` | Admin Workspace untuk domain-wide delegation |
+| `GOOGLE_DOMAIN` | Domain Workspace |
+| `GOOGLE_STUDENT_DOMAIN` | Suffix email mahasiswa; fallback ke `GOOGLE_DOMAIN` |
+| `GOOGLE_APPLICATION_CREDENTIALS` | Opsional: path lokal ke JSON service account |
+| `storage/app/google/service-account.json` | Kredensial service account lokal; rahasia, jangan commit |
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+`google:sync-users` melakukan upsert ke database lokal. Validasi konfigurasi atau pemeriksaan Google harus memakai operasi baca-saja; jangan gunakan sinkronisasi sebagai audit.
 
-```bash
-composer require laravel/boost --dev
+Untuk pemeriksaan baca-saja, gunakan:
 
-php artisan boost:install
+```text
+php artisan google:diagnose
+php artisan google:audit-sync --max-pages=2
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Audit awal membaca maksimal dua halaman Google. Audit penuh (tanpa opsi `--max-pages`) membaca semua halaman dan dapat memakan waktu serta kuota API. Opsi `--query` membatasi akun yang dibaca dan hasilnya tetap dianggap parsial. Opsi `--csv` menulis identitas mahasiswa dan Google ke `storage/app/audit`; file itu diabaikan Git tetapi tetap harus dijaga aksesnya. Jangan mengirim CSV atau output berisi data pribadi melalui chat.
 
-## Contributing
+## Email dan queue
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Reminder penghapusan dikirim ke alamat mahasiswa menggunakan mail transport Laravel. Konfigurasikan `MAIL_MAILER`, host, port, sender, dan kredensial di `.env` atau secret manager deployment. Jangan masukkan kredensial ke source control.
 
-## Code of Conduct
+`MAIL_MAILER=log` atau `array` bukan transport pengiriman eksternal; reminder tidak akan ditandai terkirim dengan konfigurasi tersebut. Jalankan worker queue pada queue default agar job reminder dapat diproses:
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+```text
+php artisan queue:work
+```
 
-## Security Vulnerabilities
+`warning_sent_at` baru dicatat setelah pengiriman berhasil. Jika email gagal, job akan dicoba ulang dan kegagalan dicatat tanpa menampilkan alamat email di log.
+Aktifkan pemrosesan reminder dengan `MAIL_REMINDERS_ENABLED=true` hanya setelah mail transport dan worker siap. Nilai default `false` mencegah scheduler menambahkan job ke queue sebelum konfigurasi tersedia.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Scheduler dan penghapusan
 
-## License
+Lihat jadwal tanpa menjalankannya:
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```text
+php artisan schedule:list
+```
+
+Scheduler menjalankan preview `mahasiswa:cleanup-pending --dry-run` setiap hari pukul 01:00, memproses antrean reminder pukul 09:00, dan menjalankan health check setiap enam jam. Untuk deployment, Laravel scheduler memerlukan pemanggilan `schedule:run` setiap menit.
+
+Penghapusan permanen akun Google **tidak aktif secara default**. `AUTO_DELETE_ENABLED=false` mencegah cleanup dan pemrosesan alumni menghapus akun Google. Command cleanup juga memiliki batas maksimum 100 akun per eksekusi, memerlukan konfirmasi atau `--force` eksplisit, dan memperlakukan jadwal aktif hanya sebagai dry-run. Jangan mengubah flag ke `true` sebelum kebijakan disetujui dan alur diuji di staging.
+
+Jangan jalankan `schedule:run`, `mahasiswa:cleanup-pending` tanpa `--dry-run`, atau `google:sync-users` pada database/akun nyata untuk validasi.
+
+## Pengujian
+
+Jalankan:
+
+```text
+php artisan test
+```
+
+Konfigurasi PHPUnit menggunakan SQLite in-memory. Tes tidak memerlukan database aplikasi atau Google Workspace.
+
+## Status dan batasan integrasi
+
+- CRUD dan sinkronisasi Google sudah memiliki implementasi, tetapi sinkronisasi belum diverifikasi menyeluruh terhadap Workspace.
+- Reminder memiliki queue job; pengiriman eksternal memerlukan `MAIL_REMINDERS_ENABLED=true`, mail transport, dan worker yang dikonfigurasi.
+- Auto-delete masih dry-run pada scheduler dan dijaga `AUTO_DELETE_ENABLED=false`.
+- Integrasi DB/API Super Apps ditunda sampai tim terkait memberikan kontrak, skema, dan kebutuhan akses. Jangan kirim credential melalui chat atau commit.

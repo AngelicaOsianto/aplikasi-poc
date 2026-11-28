@@ -35,4 +35,11 @@ return [
         ],
     ],
 
+    'google' => [
+        'admin_email' => env('GOOGLE_ADMIN_EMAIL'),
+        'domain' => env('GOOGLE_DOMAIN', 'student.unhas.ac.id'),
+        'student_domain' => env('GOOGLE_STUDENT_DOMAIN', env('GOOGLE_DOMAIN', 'student.unhas.ac.id')),
+        'credentials_path' => env('GOOGLE_APPLICATION_CREDENTIALS'),
+    ],
+
 ];

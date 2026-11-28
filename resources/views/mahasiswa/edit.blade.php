@@ -46,7 +46,7 @@
                 <label class="form-label">Status *</label>
                 <select name="status" class="form-select @error('status') is-invalid @enderror">
                     <option value="Aktif" {{ old('status', $mahasiswa->status) == 'Aktif' ? 'selected' : '' }}>Aktif</option>
-                    <option value="Non-aktif" {{ old('status', $mahasiswa->status) == 'Non-aktif' ? 'selected' : '' }}>Non-aktif</option>
+                    <option value="Non-Aktif" {{ old('status', $mahasiswa->status) == 'Non-Aktif' ? 'selected' : '' }}>Non-Aktif</option>
                 </select>
                 @error('status') <div class="invalid-feedback">{{ $message }}</div> @enderror
             </div>
